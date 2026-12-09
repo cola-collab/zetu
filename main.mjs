@@ -52,7 +52,7 @@ function readingCard(n,i=0){
 }
 function feedback(x){
   const key=x.key,isJob=key.startsWith('job-');
-  return '<section class="panel stack compact"><h2>告诉择途你的偏好</h2>'+label('偏好仅保存在当前浏览器。再次点同一项可撤销。')+'<div class="row rail feedback-actions">'+
+  return '<section class="panel stack compact"><h2>告诉向前你的偏好</h2>'+label('偏好仅保存在当前浏览器。再次点同一项可撤销。')+'<div class="row rail feedback-actions">'+
     [['more',isJob?'我感兴趣':'我想多看'],['less',isJob?'暂不考虑':'少看这类'],['unclear','依据待核']].map(([v,t])=>button(t,'signal',key+':'+v,prefs.marks[key]===v)).join('')+
     button(prefs.saved.includes(key)?'取消收藏':'收藏','save',key,prefs.saved.includes(key))+'</div></section>';
 }
@@ -171,7 +171,7 @@ ui.addEventListener('click',e=>{
     case 'category':if(Object.hasOwn(categories,v)){watchType=v;render()}break;
     case 'sort':sortBy=v;slots=[];render();break;
     case 'saved-only':savedOnly=!savedOnly;render();break;
-    case 'reset':if(confirm('清除这个浏览器中的择途收藏和偏好？')){slots=[];save(blank(),'本机偏好已清除')}break;
+    case 'reset':if(confirm('清除这个浏览器中的向前收藏和偏好？')){slots=[];save(blank(),'本机偏好已清除')}break;
   }
 });
 ui.addEventListener('change',e=>{if(e.target.name==='city'){slots=[];save({...prefs,city:e.target.value},'优先城市已更新')}});
