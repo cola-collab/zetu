@@ -1,5 +1,6 @@
-import {feeds,hosts} from './content.mjs'
-import {validateBackup,revoke,day,age,verify,topics,cities,keyOk,sanitize,stages,jobLabel,eligibleJob,fillRecommendations,currentNews,preferenceScore} from './model.mjs'
+import {appVersion,resumeView,watchRelease} from './update-d7a1019e1a05ef29.mjs'
+import {feeds,hosts} from './content-1202169c89c8afda.mjs'
+import {validateBackup,revoke,day,age,verify,topics,cities,keyOk,sanitize,stages,jobLabel,eligibleJob,fillRecommendations,currentNews,preferenceScore} from './model-a54838f9e91bb5af.mjs'
 const $=s=>document.querySelector(s),root=$('main'),nav=$('nav'),toast=$('#notice'),pages=['today','jobs','watch','mine'],groups={industry:'行业',macro:'宏观',city:'城市'},key='zetu-public-preferences-v1',h=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
 const icons=['M3 10 12 3 21 10V21H15V14H9V21H3Z','M3 7H21V21H3ZM8 7V3H16V7M3 12Q12 16 21 12M12 12V16','M3 19V5H21V19ZM7 9H12M7 13H12M16 9V14','M8 7a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 7 0 0 1 16 0']
 const svg=d=>'<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="'+d+'"/></svg>'
@@ -10,6 +11,7 @@ const uniq=a=>[...new Set(a)],flip=(a,k)=>a.includes(k)?a.filter(x=>x!==k):[...a
 function clean(o){
  o=o&&typeof o==='object'?o:{}
  const p=sanitize(o),list=(k,test)=>uniq((Array.isArray(o[k])?o[k]:[]).filter(test)),map=(k,fn)=>Object.fromEntries(Object.entries(o[k]||{}).filter(([id,v])=>keyOk(id)&&typeof v==='string'&&fn(v)))
+ for(const [id,why] of Object.entries(o.why||{}))if(why==='已读'&&p.marks[id]==='less')delete p.marks[id];
  return {...p,places:list('places',v=>cities.slice(1).includes(v)).concat(!o.places&&p.city!=='不限'?[p.city]:[]),exclude:list('exclude',v=>cities.slice(1).includes(v)),strict:o.strict===true,stage:map('stage',v=>stages.includes(v)),snap:map('snap',v=>v.length<180),why:map('why',v=>v.length<40),seen:map('seen',v=>v.length<100),compare:list('compare',keyOk).slice(0,3),tags:list('tags',x=>typeof x==='string'&&x.length<40),slots:list('slots',keyOk).slice(0,10),last:keyOk(o.last)?o.last:''}
 }
 let p=clean(get(key)),jobs,news,index,route=location.hash.slice(1)||'today',category='全部',mineTab='收藏',scope='推荐',search='',filters={},sort='按匹配',undo,timer,sync='',busy=false,previousDay=day(),pending=null,baseline={...p.seen},limits={},fatal=false
@@ -21,7 +23,7 @@ function rebuild(){
 }
 for(const k of ['jobs','news'])try{let f=get('forward-'+k);if(f?.version>feeds[k].version&&f.reviewDate<=day())feeds[k]=verify(f,k,hosts)}catch{}
 rebuild()
-function message(t,rev=false){clearTimeout(timer);toast.innerHTML=h(t)+(rev?btn('撤销','undo')+btn('原因','reason'):'');timer=setTimeout(()=>toast.replaceChildren(),rev?6500:3200)}
+function message(t,rev=false){clearTimeout(timer);toast.innerHTML=h(t)+(rev?btn('撤销','undo')+btn('原因','reason'):'');timer=setTimeout(()=>{toast.replaceChildren();undo=null},rev?6500:3200)}
 function persist(){
  if(!p.slots.length&&sort==='按匹配')queue()
  for(const id of uniq([...p.saved,...p.removed,...Object.keys(p.stage),...Object.keys(p.marks),...p.compare])){let x=find(id);if(x)p.snap[id]=[x.company,x.title].filter(Boolean).join(' · ').slice(0,175)}
@@ -51,7 +53,7 @@ function brief(n,hero=false){return '<a class="story '+(hero?'lead ':'')+n.type+
 function today(){
  const {queue:q}=queue(),x=q[0],list=fresh(),picks=uniq(list.map(n=>n.type)).map(t=>list.find(n=>n.type===t)),first=!Object.keys(baseline).length,added=jobs.filter(j=>eligibleJob(j,p)&&!(j.key in baseline)),changed=jobs.filter(j=>j.key in baseline&&baseline[j.key]!==stamp(j)),due=q.filter(j=>j.deadline&&age(j.deadline)>=-3);
  return '<div class="date">'+day().slice(5).replace('-',' / ')+'　·　'+new Date().toLocaleDateString('zh-CN',{weekday:'long',timeZone:'Asia/Shanghai'})+'</div><h1>今天，向前一步</h1>'+
- '<div class="stats">'+[['推荐',q.length],['临期',due.length],[first?'可看资讯':'新机会',first?list.length:added.length]].map(([t,v])=>'<a href="#'+(t==='可看资讯'?'watch':'jobs')+'"><strong>'+v+'</strong>'+t+'</a>').join('')+'</div>'+
+ '<div class="stats">'+[['推荐',q.length],['临期',due.length],[first?'可看资讯':'新机会',first?list.length:added.length]].map(([t,v])=>'<button data-a="stat" data-v="'+t+'"><strong>'+v+'</strong>'+t+'</button>').join('')+'</div>'+
  (!first?row(added.length?btn('查看新增 '+added.length,'new'):meta('上次访问后暂无新增'),changed.length?btn('状态变化 '+changed.length,'changes'):''):'')+
  (x?'<section class="hero"><div class="sun" aria-hidden="true"></div>'+meta('今日选读　 /　'+x.company+' · '+x.city)+link(x.title,x.key,'title')+facts(x)+'<p>'+h(x.reason)+'</p>'+row(link('查看推荐理由 →',x.key,'primary'),saved(x))+'</section>':empty('暂无符合条件的新鲜岗位，可检查更新或查看收藏。'))+
  (find(p.last)?link('继续阅读 · '+find(p.last).title,p.last,'resume'):'')+
@@ -63,9 +65,9 @@ function filtered(x){
  return [x.title,x.company,x.original,x.code,x.city,x.topic,x.tag,x.work].join(' ').toLowerCase().includes(search.trim().toLowerCase())&&(!f.城市||x.city===f.城市)&&(!f.方向||x.topic===f.方向)&&(!f.品类||x.tag===f.品类)&&(!f.薪酬||/\d/.test(x.salary))&&(!f.发布||age(x.publishedAt)<(f.发布.includes('7')?7:30))&&(!f.渠道||x.channel===f.渠道)&&(!f.经验||(f.经验==='年限待核'?!/\d/.test(x.experience):f.经验==='有经验说明'?!!x.experience:/^[123]/.test(x.experience)))
 }
 function results(){
- let {queue:q,reserve}=queue(),all=jobs.filter(x=>eligibleJob(x,p)),set=scope==='推荐'?q:scope==='有效'?all:scope==='新增'?all.filter(x=>!(x.key in baseline)):scope==='收藏'?jobs.filter(x=>p.saved.includes(x.key)):scope==='渠道'?jobs.filter(x=>x.state==='directory'&&!muted(x)):jobs.filter(x=>!live(x)&&x.state!=='directory'&&!muted(x))
+ let {queue:q,reserve}=queue(),all=jobs.filter(x=>eligibleJob(x,p)),set=scope==='临期'?q.filter(j=>j.deadline&&age(j.deadline)>=-3):scope==='推荐'?q:scope==='有效'?all:scope==='新增'?all.filter(x=>!(x.key in baseline)):scope==='收藏'?jobs.filter(x=>p.saved.includes(x.key)):scope==='渠道'?jobs.filter(x=>x.state==='directory'&&!muted(x)):jobs.filter(x=>!live(x)&&x.state!=='directory'&&!muted(x))
  let list=(scope==='推荐'?set:rank(set)).filter(filtered)
- return meta((scope==='推荐'?'推荐 '+q.length+'/10 · 候补 '+reserve+' · ':'')+'显示 '+list.length+' 条')+(scope==='推荐'&&q.length<10?empty('有效机会不足，已排除过期和移出项。可放宽城市条件或同步清单。'):'')+(list.map(card).join('')||empty('没有匹配结果。可切换到全部有效岗位，或清除筛选。')+btn('清除筛选','clear'))
+ return meta((scope==='推荐'?'推荐 '+q.length+'/10 · 候补 '+reserve+' · ':'')+'显示 '+list.length+' 条')+(scope==='推荐'&&q.length<10?empty('有效机会不足，已排除过期和移出项。可放宽城市条件或同步清单。'):'')+(list.map(card).join('')||empty('没有匹配结果。可切换到全部有效岗位，或清除筛选。')+btn('搜全部有效岗位','scope','有效')+btn('清除筛选','clear'))
 }
 function jobPage(){
  return '<div class="bar"><h1>岗位</h1>'+meta(sync||'清单 '+feeds.jobs.reviewDate)+btn(busy?'同步中':'同步清单','sync')+'</div>'+
@@ -86,16 +88,16 @@ function jobDetail(x){
 }
 
 function watch(){
- const active=fresh(),list=category==='背景库'?news.filter(n=>!active.includes(n)):category==='收藏'?news.filter(n=>p.saved.includes(n.key)):active.filter(n=>category==='全部'||n.topic===category)
- return '<h1>观察</h1>'+meta('整理于 '+feeds.news.reviewDate+' · 常规行业新闻保留 7 天')+'<div class="rail">'+['全部','行业','宏观','城市','收藏','背景库'].map(t=>btn(t,'category',t,t===category)).join('')+'</div>'+(list.map((n,i)=>brief(n,!i)).join('')||empty('暂无符合时效的内容，可查看背景库。'))
+ const active=fresh(),list=category==='已读'?news.filter(n=>p.why[n.key]==='已读'):category==='背景库'?news.filter(n=>!currentNews(news).includes(n)):category==='收藏'?news.filter(n=>p.saved.includes(n.key)):active.filter(n=>category==='全部'||n.topic===category)
+ return '<h1>观察</h1>'+meta('整理于 '+feeds.news.reviewDate+' · 常规行业新闻保留 7 天')+'<div class="rail">'+['全部','行业','宏观','城市','收藏','已读','背景库'].map(t=>btn(t,'category',t,t===category)).join('')+'</div>'+(list.map((n,i)=>brief(n,!i)).join('')||empty('暂无符合时效的内容，可查看背景库。'))
 }
 function article(n){
  const related=jobs.filter(j=>eligibleJob(j,p)&&j.tag===n.tag).slice(0,3)
  return back()+meta(n.publisher+' · '+n.publishedAt+' · '+(n.region||'')+(n.period?' · '+n.period:''))+'<h1>'+h(n.title)+'</h1>'+(!currentNews(news).includes(n)?meta('背景资料 · 不作近期推荐'):'')+panel(block('发生了什么',n.summary))+block('和求职有什么关系',n.impact)+block('尚不能判断',n.uncertainty)+block('下一步',n.action)+row(ext('阅读原文',n.sourceUrl),saved(n))+bar('相关机会')+(related.map(x=>link(x.title,x.key,'resume')).join('')||btn((p.tags.includes(n.tag)?'取消关注 ':'关注 ')+n.tag,'tag',n.tag))+feedback(n)
 }
 function comparison(){
- const list=p.compare.map(find).filter(Boolean)
- return back()+'<h1>岗位对比</h1>'+meta('最多选三个。未知数据不作为低分。')+(list.length?['title','salary','city','experience','work','tradeoff','growth','next','deadline'].map((k,i)=>panel(bar(['岗位','薪酬','城市','经验','实际任务','门槛与节奏','成长','下一步','截止'][i])+list.map(x=>meta(x.company+' · '+x.title)+ (k==='title'?row(link(x.title,x.key),btn('移除','compare',x.key)):'<p>'+h(x[k]||'待核实')+'</p>')).join(''))).join(''):empty('在岗位详情选择“加入对比”。'))
+ const list=p.compare.map(k=>find(k)||{key:k,title:p.snap[k]||'历史岗位',company:'已下架'})
+ return back()+'<h1>岗位对比</h1>'+meta('最多选三个。未知数据不作为低分。')+(list.length?['title','salary','city','experience','work','tradeoff','growth','next','deadline'].map((k,i)=>panel(bar(['岗位','薪酬','城市','经验','实际任务','门槛与节奏','成长','下一步','截止'][i])+list.map((x,i)=>meta(String(i+1)+' · '+x.company)+ (k==='title'?row(link(x.title,x.key),btn('移除','compare',x.key)):'<p>'+h(x[k]||'待核实')+'</p>')).join(''))).join(''):empty('在岗位详情选择“加入对比”。'))
 }
 function salaryPrefs(){
  return '<details><summary>城市年薪参考线</summary>'+meta('单位为万元，仅本次打开有效。只比较明确披露的人民币税前年固定薪酬。')+p.places.map(c=>'<label>'+h(c)+'<input type="number" min="0" max="9999" inputmode="decimal" name="base" data-c="'+h(c)+'" value="'+h(limits[c])+'"></label>').join('')+(!p.places.length?meta('请先选择优先城市。'):'')+'</details>'
@@ -105,7 +107,7 @@ function mine(){
  return '<div class="bar"><h1>我的</h1>'+link('岗位对比 '+p.compare.length,'compare','primary')+'</div><div class="rail">'+tabs.map(t=>btn(t,'tab',t,mineTab===t)).join('')+'</div>'+
  (list.length?list.map(k=>{let x=find(k);return panel(meta((k.startsWith('job-')?'岗位':'资讯')+' · '+(p.stage[k]||p.why[k]||mineTab))+(x?link([x.company,x.title].filter(Boolean).join(' · '),k,'title'):meta((p.snap[k]||'原条目')+' · 暂不可用'))+(mineTab==='已移出'?btn('恢复','restore',k):''))}).join(''):empty('这里暂时没有记录。'))+
  bar('推荐偏好')+panel(block('优先城市','按点选顺序排列，再点取消。')+row(...cities.slice(1).map(c=>btn((p.places.includes(c)?p.places.indexOf(c)+1+' ':'')+c,'places',c,p.places.includes(c))))+btn('仅看所选城市','strict','',p.strict)+salaryPrefs()+bar('排除城市')+row(...cities.slice(1).map(c=>btn(c,'exclude',c,p.exclude.includes(c))))+bar('优先方向')+row(...topics.map(c=>btn(c,'topics',c,p.topics.includes(c))))+bar('喜欢的任务')+row(...Object.keys(tasks).map(c=>btn(c,'tag',c,p.tags.includes(c))))+bar('关注主题')+row(...uniq([...index.values()].map(x=>x.tag)).map(c=>btn(c,'tag',c,p.tags.includes(c))))+meta('兴趣和主题影响排序，收藏不改变排名。'))+
- panel(bar('本机数据')+meta('偏好存于当前浏览器。更换设备、清除网站数据或换用主屏幕模式可能看不到记录。同域网页共享存储，请勿保存敏感资料。备份含个人选择，请妥善保管。')+row(btn('导出备份','export'),btn('恢复备份','import'),btn('清除记录','reset'))+'<input hidden type="file" accept=".json" id="backup">')
+ panel(bar('关于与更新')+meta('界面 '+appVersion+' · 岗位核验 '+feeds.jobs.reviewDate+' · 资讯整理 '+feeds.news.reviewDate)+meta(sync||'等待本次同步'))+panel(bar('本机数据')+meta('偏好存于当前浏览器。更换设备、清除网站数据或换用主屏幕模式可能看不到记录。同域网页共享存储，请勿保存敏感资料。备份含个人选择，请妥善保管。')+row(btn('导出备份','export'),btn('恢复备份','import'),btn('清除记录','reset'))+'<input hidden type="file" accept=".json" id="backup">')
 }
 const modal=document.createElement('dialog');document.body.append(modal)
 function dialog(body){modal.innerHTML=body+btn('关闭','close');modal.showModal()}
@@ -149,6 +151,7 @@ document.addEventListener('click',async e=>{
  if(a==='back'){if(origin[route]&&history.length>1)history.back();else location.hash='today';return}
  if(a==='sync')return syncFeeds(true)
  if(a==='changes')return dialog(bar('状态变化')+jobs.filter(j=>j.key in baseline&&baseline[j.key]!==stamp(j)).map(j=>link(j.title+' · '+jobLabel(j),j.key,'resume')).join(''))
+ if(a==='stat'){filters={};search='';scope=v==='新机会'?'新增':v==='临期'?'临期':'推荐';category='全部';location.hash=v==='可看资讯'?'watch':'jobs';return}
  if(a==='new'){search='';filters={};scope='新增';pos.jobs=null;location.hash='jobs';return}
  if(a==='load')return
  if(a==='filter')return dialog(bar('筛选岗位')+Object.entries(controls).map(([n,arr])=>'<label>'+n+choice(n,arr,filters[n]||arr[0])+'</label>').join('')+row(btn('查看结果','done','','','primary'),btn('清空','clear')))
@@ -166,6 +169,7 @@ document.addEventListener('click',async e=>{
  if(a==='save'){p.saved=flip(p.saved,v);return refresh(p.saved.includes(v)?'已收藏':'已取消收藏')}
  if(a==='compare'){if(p.compare.length>=3&&!p.compare.includes(v))return message('最多选择三个');p.compare=flip(p.compare,v);return refresh('对比清单已更新')}
  if(a==='restore'){undo=null;p.removed=p.removed.filter(t=>t!==v);if(p.marks[v]==='less')delete p.marks[v];delete p.why[v];p.slots=[]}
+ if(a==='hide'&&s==='已读'){if(p.why[k]==='已读')delete p.why[k];else p.why[k]='已读';return refresh('阅读状态已保存')}
  if(a==='signal'||a==='hide'||a==='flag'){
  const id=a==='flag'?v:k,mark=a==='flag'?'unclear':a==='hide'?'less':s
  if(p.marks[id]===mark&&a!=='flag'&&(a!=='hide'||p.why[id]===s)){delete p.marks[id];delete p.why[id]}else{p.marks[id]=mark;if(mark==='less')p.why[id]=a==='signal'?'少看此主题':s;else delete p.why[id]}
@@ -196,7 +200,7 @@ root.onchange=async e=>{
 let start
 document.addEventListener('touchstart',e=>{
  const t=e.touches[0];start=null
- if(!pages.includes(route)||e.touches.length!==1||modal.open||t.clientX<25||t.clientX>innerWidth-25||e.target.closest('button,a,input,select,textarea,.rail,dialog,label,summary,[contenteditable]')||getSelection().toString())return
+ if(!pages.includes(route)||e.touches.length!==1||modal.open||t.clientX<25||t.clientX>innerWidth-25||e.target.closest('button,a:not(.story),input,select,textarea,.rail,dialog,label,summary,[contenteditable]')||getSelection().toString())return
  start=[t.clientX,t.clientY,scrollY]
 },{passive:true})
 document.addEventListener('touchmove',e=>{if(start&&(e.touches.length!==1||Math.abs(e.touches[0].clientY-start[1])>Math.max(18,Math.abs(e.touches[0].clientX-start[0]))))start=null},{passive:true})
@@ -204,10 +208,10 @@ document.addEventListener('touchend',e=>{
  if(!start)return;let [x,y,z]=start;start=null
  let dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y
  if(Math.abs(dx)<Math.max(56,innerWidth*.16,Math.abs(dy)*1.5)||Math.abs(scrollY-z)>8||getSelection().toString())return
- const next=pages[pages.indexOf(route)-Math.sign(dx)];if(next)location.hash=next
-},{passive:true})
+ const next=pages[pages.indexOf(route)-Math.sign(dx)];if(next){if(e.cancelable)e.preventDefault();location.hash=next}
+},{passive:false})
 window.ontouchcancel=window.onresize=()=>start=null
-function install(f){Object.assign(feeds,f);rebuild();controls.品类=["全部品类",...uniq(jobs.map(j=>j.tag))];controls.渠道=["全部渠道",...uniq(jobs.map(j=>j.channel))];p.slots=[];for(const [k,v] of Object.entries(f))try{localStorage.setItem('forward-'+k,JSON.stringify(v))}catch{}}
+function install(f){Object.assign(feeds,f);rebuild();controls.品类=["全部品类",...uniq(jobs.map(j=>j.tag))];controls.渠道=["全部渠道",...uniq(jobs.map(j=>j.channel))];for(const [k,v] of Object.entries(f))try{localStorage.setItem('forward-'+k,JSON.stringify(v))}catch{}}
 let visibleNews=fresh().map(n=>n.id).join()
 function expire(){
  const now=day(),current=fresh().map(n=>n.id).join()
@@ -229,14 +233,20 @@ async function syncFeeds(explicit=false){
  busy=false
  const keys=Object.keys(incoming),changed=previousDay!==now;previousDay=now
  sync=failed.length?failed.join('、')+'同步失败':new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})+' · '+(keys.length?'已取得新版本':'清单未变化')
- if(keys.length&&!queue().reserve)explicit=true
- if(keys.length&&!explicit&&!changed&&!(incoming.jobs&&revoke(jobs,incoming.jobs.jobs))&&!incoming.news){pending=incoming;toast.innerHTML='有新内容 '+btn('载入','load');return}
+ if(keys.length&&!explicit&&!safeToUpdate()&&!(incoming.jobs&&revoke(jobs,incoming.jobs.jobs))){pending=incoming;return}
  if(keys.length){install(incoming);pending=null;for(const j of jobs)p.seen[j.key]=stamp(j);persist()}
  if(changed||keys.length||explicit){remember();render();restore();if(explicit)message(sync)}
 }
 toast.addEventListener('click',e=>{if(e.target.dataset.a==='load'&&pending){install(pending);pending=null;refresh('已载入')}})
 window.addEventListener('storage',e=>{if(e.key===key){p=clean(get(key));render()}})
+function safeToUpdate(){return !modal.open&&!document.activeElement?.matches('input,select,textarea,[contenteditable]')&&!undo&&!getSelection().toString()}
+const restored=resumeView()
+if(restored){({scope,category,search,filters,sort,mineTab,baseline}=restored);Object.assign(pos,restored.pos);Object.assign(origin,restored.origin)}
+watchRelease(()=>{remember();return {scope,category,search,filters,sort,mineTab,baseline,pos,origin}},safeToUpdate)
+document.addEventListener('focusout',()=>setTimeout(()=>{if(pending&&safeToUpdate())syncFeeds(true)},100))
+setInterval(()=>{if(pending&&!document.hidden&&safeToUpdate())syncFeeds(true)},3000)
 render();for(const j of jobs)p.seen[j.key]=stamp(j);persist()
+if(restored)requestAnimationFrame(restore)
 syncFeeds()
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncFeeds()})
 window.addEventListener('online',()=>syncFeeds());setInterval(()=>{if(!document.hidden)syncFeeds()},300000)
